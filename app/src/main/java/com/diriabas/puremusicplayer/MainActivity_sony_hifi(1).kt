@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -769,6 +770,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                @OptIn(ExperimentalMaterial3Api::class)
                 @Composable
                 fun HomeTabContent() {
                                     Column(
