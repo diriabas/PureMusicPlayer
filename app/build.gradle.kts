@@ -1,3 +1,5 @@
+import java.util.Base64
+
 
 plugins {
     id("com.android.application")
@@ -5,9 +7,35 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val signingStoreBase64 = System.getenv("ANDROID_KEYSTORE_BASE64") ?: ""
+val signingStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+val signingKeyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+val signingKeyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+
+val signingStoreFile = layout.buildDirectory.file("secure-signing/puremusic.jks").get().asFile
+if (signingStoreBase64.isNotBlank()) {
+    signingStoreFile.parentFile.mkdirs()
+    signingStoreFile.writeBytes(Base64.getDecoder().decode(signingStoreBase64))
+}
+
 android {
     namespace = "com.diriabas.puremusicplayer"
     compileSdk = 35
+
+    signingConfigs {
+        create("stable") {
+            storeFile = signingStoreFile
+            storePassword = signingStorePassword
+            keyAlias = signingKeyAlias
+            keyPassword = signingKeyPassword
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("stable")
+        }
+    }
 
     defaultConfig {
         applicationId = "com.diriabas.puremusicplayer"
