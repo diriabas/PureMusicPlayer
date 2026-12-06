@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -887,6 +888,12 @@ class MainActivity : ComponentActivity() {
 
                                         Spacer(Modifier.height(14.dp))
 
+                                        val seekInteraction = remember { MutableInteractionSource() }
+                                        val seekColors = SliderDefaults.colors(
+                                            thumbColor = Accent,
+                                            activeTrackColor = Accent,
+                                            inactiveTrackColor = MutedText.copy(alpha = 0.30f)
+                                        )
                                         Slider(
                                             value = position.coerceIn(0f, 1f),
                                             onValueChange = { position = it },
@@ -897,12 +904,17 @@ class MainActivity : ComponentActivity() {
                                             },
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(24.dp),
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = Accent,
-                                                activeTrackColor = Accent,
-                                                inactiveTrackColor = MutedText.copy(alpha = 0.32f)
-                                            )
+                                                .height(20.dp),
+                                            thumb = {
+                                                SliderDefaults.Thumb(
+                                                    interactionSource = seekInteraction,
+                                                    colors = seekColors,
+                                                    enabled = true,
+                                                    thumbSize = DpSize(10.dp, 10.dp)
+                                                )
+                                            },
+                                            interactionSource = seekInteraction,
+                                            colors = seekColors
                                         )
 
                                         Row(
@@ -934,9 +946,10 @@ class MainActivity : ComponentActivity() {
                                                     shape = RoundedCornerShape(22.dp)
                                                 )
                                                 .padding(horizontal = 5.dp, vertical = 7.dp),
-                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                            horizontalArrangement = Arrangement.spacedBy(15.dp, Alignment.CenterHorizontally),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            Spacer(Modifier.weight(1f))
                                             Text(
                                                 text = "⤨",
                                                 color = if (shuffleEnabled) Accent else MutedText,
@@ -1012,26 +1025,40 @@ class MainActivity : ComponentActivity() {
                                                     indication = null
                                                 ) { exoPlayer.seekToNextMediaItem() }
                                             )
-                                            Text(
-                                                text = when (repeatMode) {
-                                                    Player.REPEAT_MODE_ONE -> "1↻"
-                                                    else -> "↻"
-                                                },
-                                                color = if (repeatMode == Player.REPEAT_MODE_OFF) MutedText else Accent,
-                                                fontSize = 23.sp,
-                                                modifier = Modifier.clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) {
-                                                    val nextMode = when (exoPlayer.repeatMode) {
-                                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                                        else -> Player.REPEAT_MODE_OFF
-                                                    }
-                                                    exoPlayer.repeatMode = nextMode
-                                                    repeatMode = nextMode
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(width = 30.dp, height = 30.dp)
+                                                    .clickable(
+                                                        interactionSource = remember { MutableInteractionSource() },
+                                                        indication = null
+                                                    ) {
+                                                        val nextMode = when (exoPlayer.repeatMode) {
+                                                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                                            else -> Player.REPEAT_MODE_OFF
+                                                        }
+                                                        exoPlayer.repeatMode = nextMode
+                                                        repeatMode = nextMode
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "↻",
+                                                    color = if (repeatMode == Player.REPEAT_MODE_OFF) MutedText else Accent,
+                                                    fontSize = 23.sp
+                                                )
+                                                if (repeatMode == Player.REPEAT_MODE_ONE) {
+                                                    Text(
+                                                        text = "1",
+                                                        color = Accent,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .offset(x = (-1).dp, y = 1.dp)
+                                                    )
                                                 }
-                                            )
+                                            }
                                             Box(
                                                 modifier = Modifier
                                                     .clickable(
@@ -1055,6 +1082,7 @@ class MainActivity : ComponentActivity() {
                                                     Text("◷", color = MutedText, fontSize = 20.sp)
                                                 }
                                             }
+                                            Spacer(Modifier.weight(1f))
                                         }
                                     }
                                 }
