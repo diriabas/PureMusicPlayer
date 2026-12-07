@@ -104,6 +104,9 @@ class PlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setAudioAttributes(audioAttributes, true)
             .build()
+        // Pause playback when wired or Bluetooth headphones are disconnected,
+        // instead of unexpectedly routing music to the device speaker.
+        player.setHandleAudioBecomingNoisy(true)
         exoPlayer = player
 
         val activityIntent = Intent(this, MainActivity::class.java)
