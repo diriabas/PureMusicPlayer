@@ -1267,23 +1267,40 @@ class MainActivity : ComponentActivity() {
                                                     indication = null
                                                 ) { exoPlayer.seekToNextMediaItem() }
                                             )
-                                            Text(
-                                                if (repeatMode == Player.REPEAT_MODE_ONE) "1↻" else "↻",
-                                                color = if (repeatMode == Player.REPEAT_MODE_OFF) MutedText else Accent,
-                                                fontSize = 17.sp,
-                                                modifier = Modifier.clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null
-                                                ) {
-                                                    val nextMode = when (exoPlayer.repeatMode) {
-                                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                                        else -> Player.REPEAT_MODE_OFF
-                                                    }
-                                                    exoPlayer.repeatMode = nextMode
-                                                    repeatMode = nextMode
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(width = 30.dp, height = 30.dp)
+                                                    .clickable(
+                                                        interactionSource = remember { MutableInteractionSource() },
+                                                        indication = null
+                                                    ) {
+                                                        val nextMode = when (exoPlayer.repeatMode) {
+                                                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                                            else -> Player.REPEAT_MODE_OFF
+                                                        }
+                                                        exoPlayer.repeatMode = nextMode
+                                                        repeatMode = nextMode
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "↻",
+                                                    color = if (repeatMode == Player.REPEAT_MODE_OFF) MutedText else Accent,
+                                                    fontSize = 17.sp
+                                                )
+                                                if (repeatMode == Player.REPEAT_MODE_ONE) {
+                                                    Text(
+                                                        text = "1",
+                                                        color = Accent,
+                                                        fontSize = 8.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .offset(x = (-3).dp, y = 2.dp)
+                                                    )
                                                 }
-                                            )
+                                            }
                                             Text(
                                                 "◷",
                                                 color = if (sleepTimerMinutes > 0) Accent else MutedText,
@@ -1510,27 +1527,40 @@ class MainActivity : ComponentActivity() {
                                         }
                                     )
 
-                                    Text(
-                                        text = when (repeatMode) {
-                                            Player.REPEAT_MODE_ONE -> "1↻"
-                                            Player.REPEAT_MODE_ALL -> "↻"
-                                            else -> "↻"
-                                        },
-                                        color = if (repeatMode == Player.REPEAT_MODE_OFF) MutedText else Accent,
-                                        fontSize = 30.sp,
-                                        modifier = Modifier.clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {
-                                            val nextMode = when (exoPlayer.repeatMode) {
-                                                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                                else -> Player.REPEAT_MODE_OFF
-                                            }
-                                            exoPlayer.repeatMode = nextMode
-                                            repeatMode = nextMode
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 46.dp, height = 46.dp)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
+                                                val nextMode = when (exoPlayer.repeatMode) {
+                                                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                                    else -> Player.REPEAT_MODE_OFF
+                                                }
+                                                exoPlayer.repeatMode = nextMode
+                                                repeatMode = nextMode
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "↻",
+                                            color = if (repeatMode == Player.REPEAT_MODE_OFF) MutedText else Accent,
+                                            fontSize = 30.sp
+                                        )
+                                        if (repeatMode == Player.REPEAT_MODE_ONE) {
+                                            Text(
+                                                text = "1",
+                                                color = Accent,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = (-5).dp, y = 4.dp)
+                                            )
                                         }
-                                    )
+                                    }
 
                                     Box(
                                         modifier = Modifier
