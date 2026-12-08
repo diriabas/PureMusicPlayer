@@ -1053,11 +1053,11 @@ class MainActivity : ComponentActivity() {
                                                     Text(
                                                         text = "1",
                                                         color = Accent,
-                                                        fontSize = 9.sp,
+                                                        fontSize = 7.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
-                                                            .offset(x = (-1).dp, y = 1.dp)
+                                                            .offset(x = (-2).dp, y = 1.dp)
                                                     )
                                                 }
                                             }
@@ -1293,11 +1293,11 @@ class MainActivity : ComponentActivity() {
                                                     Text(
                                                         text = "1",
                                                         color = Accent,
-                                                        fontSize = 8.sp,
+                                                        fontSize = 6.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
-                                                            .offset(x = (-3).dp, y = 2.dp)
+                                                            .offset(x = (-3).dp, y = 1.dp)
                                                     )
                                                 }
                                             }
@@ -1553,11 +1553,11 @@ class MainActivity : ComponentActivity() {
                                             Text(
                                                 text = "1",
                                                 color = Accent,
-                                                fontSize = 11.sp,
+                                                fontSize = 8.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
-                                                    .offset(x = (-5).dp, y = 4.dp)
+                                                    .offset(x = (-6).dp, y = 3.dp)
                                             )
                                         }
                                     }
