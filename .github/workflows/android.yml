@@ -61,26 +61,29 @@ jobs:
 
       - name: Prepare signing file and build APK
         env:
-          PUREMUSICPLAYER_SIGNING_CONFIG: ${{ secrets.PUREMUSICPLAYER_SIGNING_CONFIG }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
         run: |
-          test -n "$PUREMUSICPLAYER_SIGNING_CONFIG" || (echo "Missing PUREMUSICPLAYER_SIGNING_CONFIG" && exit 1)
+          set -euo pipefail
           python3 - <<'PY'
-          import base64, json, os
-          raw = os.environ["PUREMUSICPLAYER_SIGNING_CONFIG"].strip()
-          if raw.startswith("PUREMUSICPLAYER_SIGNING_CONFIG="):
-              raw = raw.split("=", 1)[1].strip()
-          config = json.loads(base64.b64decode(raw))
-          required = ["keystore_base64", "keystore_password", "key_alias", "key_password"]
-          if any(not config.get(k) for k in required):
-              raise SystemExit("Signing configuration is incomplete")
+          import base64, os
+          names = ["KEYSTORE_BASE64", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD"]
+          missing = [name for name in names if not os.environ.get(name)]
+          if missing:
+              raise SystemExit("Missing GitHub signing secrets: " + ", ".join(missing))
           os.makedirs("app/signing", exist_ok=True)
           with open("app/signing/puremusicplayer.jks", "wb") as key:
-              key.write(base64.b64decode(config["keystore_base64"]))
+              key.write(base64.b64decode(os.environ["KEYSTORE_BASE64"], validate=True))
           with open("app/signing.properties", "w") as props:
-              props.write("storePassword=" + config["keystore_password"] + "\n")
-              props.write("keyAlias=" + config["key_alias"] + "\n")
-              props.write("keyPassword=" + config["key_password"] + "\n")
+              props.write("storePassword=" + os.environ["KEYSTORE_PASSWORD"] + "\\n")
+              props.write("keyAlias=" + os.environ["KEY_ALIAS"] + "\\n")
+              props.write("keyPassword=" + os.environ["KEY_PASSWORD"] + "\\n")
           PY
+          keytool -list -keystore app/signing/puremusicplayer.jks \
+            -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           gradle assembleDebug
 
       - name: Upload APK
