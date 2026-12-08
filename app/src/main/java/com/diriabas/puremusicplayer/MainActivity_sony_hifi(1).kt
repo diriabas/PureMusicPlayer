@@ -429,6 +429,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 val currentTheme = playerThemes.firstOrNull { it.name == selectedThemeName } ?: playerThemes.first()
+                // Selected song rows use a slightly darker, theme-matched surface
+                // instead of the previous bright cream stripe.
+                val selectedTrackSurface = androidx.compose.ui.graphics.lerp(
+                    currentTheme.panelRaised,
+                    currentTheme.background,
+                    0.10f
+                )
                 val isGlassTheme = currentTheme.name == "Стеклянная"
                 val Accent = Color(0xFFD6B878)
                 val Background = currentTheme.background
@@ -1935,7 +1942,13 @@ class MainActivity : ComponentActivity() {
                                                 .fillMaxWidth()
                                                 .then(
                                                     if (track.id == currentTrack?.id) {
-                                                        Modifier.background(Color(0xFFF1E4CC), RoundedCornerShape(13.dp))
+                                                        Modifier
+                                                            .background(selectedTrackSurface, RoundedCornerShape(13.dp))
+                                                            .border(
+                                                                1.dp,
+                                                                Accent.copy(alpha = 0.28f),
+                                                                RoundedCornerShape(13.dp)
+                                                            )
                                                     } else {
                                                         glassPanelModifier(Panel, 13.dp, isGlassTheme)
                                                     }
@@ -2038,7 +2051,13 @@ class MainActivity : ComponentActivity() {
                                             .fillMaxWidth()
                                             .then(
                                                 if (track.id == currentTrack?.id) {
-                                                    Modifier.background(Color(0xFFF1E4CC), RoundedCornerShape(13.dp))
+                                                    Modifier
+                                                            .background(selectedTrackSurface, RoundedCornerShape(13.dp))
+                                                            .border(
+                                                                1.dp,
+                                                                Accent.copy(alpha = 0.28f),
+                                                                RoundedCornerShape(13.dp)
+                                                            )
                                                 } else {
                                                     glassPanelModifier(Panel, 13.dp, isGlassTheme)
                                                 }
