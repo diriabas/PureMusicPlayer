@@ -78,9 +78,9 @@ jobs:
           with open("app/signing/puremusicplayer.jks", "wb") as key:
               key.write(base64.b64decode(os.environ["KEYSTORE_BASE64"], validate=True))
           with open("app/signing.properties", "w") as props:
-              props.write("storePassword=" + os.environ["KEYSTORE_PASSWORD"] + "\\n")
-              props.write("keyAlias=" + os.environ["KEY_ALIAS"] + "\\n")
-              props.write("keyPassword=" + os.environ["KEY_PASSWORD"] + "\\n")
+              props.write("storePassword=" + os.environ["KEYSTORE_PASSWORD"] + "\n")
+              props.write("keyAlias=" + os.environ["KEY_ALIAS"] + "\n")
+              props.write("keyPassword=" + os.environ["KEY_PASSWORD"] + "\n")
           PY
           keytool -list -keystore app/signing/puremusicplayer.jks \
             -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
