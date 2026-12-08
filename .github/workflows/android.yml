@@ -59,7 +59,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Load signing configuration
+      - name: Prepare signing file and build APK
         env:
           PUREMUSICPLAYER_SIGNING_CONFIG: ${{ secrets.PUREMUSICPLAYER_SIGNING_CONFIG }}
         run: |
@@ -73,15 +73,15 @@ jobs:
           required = ["keystore_base64", "keystore_password", "key_alias", "key_password"]
           if any(not config.get(k) for k in required):
               raise SystemExit("Signing configuration is incomplete")
-          with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write("ANDROID_KEYSTORE_BASE64=" + config["keystore_base64"] + "\\n")
-              env.write("ANDROID_KEYSTORE_PASSWORD=" + config["keystore_password"] + "\\n")
-              env.write("ANDROID_KEY_ALIAS=" + config["key_alias"] + "\\n")
-              env.write("ANDROID_KEY_PASSWORD=" + config["key_password"] + "\\n")
+          os.makedirs("app/signing", exist_ok=True)
+          with open("app/signing/puremusicplayer.jks", "wb") as key:
+              key.write(base64.b64decode(config["keystore_base64"]))
+          with open("app/signing.properties", "w") as props:
+              props.write("storePassword=" + config["keystore_password"] + "\\n")
+              props.write("keyAlias=" + config["key_alias"] + "\\n")
+              props.write("keyPassword=" + config["key_password"] + "\\n")
           PY
-
-      - name: Build APK
-        run: gradle assembleDebug
+          gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
