@@ -49,6 +49,7 @@ class SoftwareEqualizerAudioProcessor : BaseAudioProcessor() {
     private var bytesPerSample = 2
     private var pcmFloat = false
     private var limiterGain = 1.0
+    private val preampGain = 1.4125375 // +3 dB, with peak limiting below
 
     /** Keep bass on the same 0..100 scale as the MainActivity slider. */
     fun updateSettings(enabled: Boolean, levels: IntArray, bass: Int, virtualizer: Int) {
@@ -118,7 +119,9 @@ class SoftwareEqualizerAudioProcessor : BaseAudioProcessor() {
                     }
                 }
 
-                frame[channel] = sample
+                // A modest global +3 dB preamp raises quiet tracks. The linked
+                // limiter below prevents digital clipping and keeps stereo balance.
+                frame[channel] = sample * preampGain
             }
 
             if (current.enabled && channels >= 2 && current.virtualizer > 0) {
@@ -132,11 +135,7 @@ class SoftwareEqualizerAudioProcessor : BaseAudioProcessor() {
 
             // Use one linked gain value for all channels so stereo balance is preserved.
             // Gain reduction is immediate; recovery is smoothed over approximately 80 ms.
-            val peak = if (current.enabled) {
-                frame.maxOf { abs(it) }
-            } else {
-                0.0
-            }
+            val peak = frame.maxOf { abs(it) }
             val targetGain = if (peak > limiterCeiling) limiterCeiling / peak else 1.0
             limiterGain = if (targetGain < limiterGain) {
                 targetGain
@@ -145,7 +144,7 @@ class SoftwareEqualizerAudioProcessor : BaseAudioProcessor() {
             }
 
             for (channel in 0 until channels) {
-                val limitedSample = if (current.enabled) frame[channel] * limiterGain else frame[channel]
+                val limitedSample = frame[channel] * limiterGain
                 val safe = limitedSample.coerceIn(-0.999969, 0.999969)
 
                 if (pcmFloat) {
