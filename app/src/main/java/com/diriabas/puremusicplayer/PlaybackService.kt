@@ -3,6 +3,11 @@ package com.diriabas.puremusicplayer
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.AudioAttributes
@@ -35,6 +40,18 @@ class PlaybackService : MediaSessionService() {
 
     private var exoPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
+    private var noisyReceiverRegistered = false
+
+    // Explicitly pause playback whenever Android reports that the audio route
+    // is about to become noisy (wired headset unplugged / Bluetooth route lost).
+    // Playback remains paused and will not resume through the phone speaker.
+    private val audioBecomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                exoPlayer?.pause()
+            }
+        }
+    }
 
     private val softwareEqualizer = SoftwareEqualizerAudioProcessor()
     private val sleepTimerHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -108,6 +125,19 @@ class PlaybackService : MediaSessionService() {
         // instead of unexpectedly routing music to the device speaker.
         player.setHandleAudioBecomingNoisy(true)
         exoPlayer = player
+
+        val noisyFilter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(
+                audioBecomingNoisyReceiver,
+                noisyFilter,
+                Context.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(audioBecomingNoisyReceiver, noisyFilter)
+        }
+        noisyReceiverRegistered = true
 
         val activityIntent = Intent(this, MainActivity::class.java)
 
@@ -267,6 +297,10 @@ class PlaybackService : MediaSessionService() {
         playbackStateHandler.removeCallbacksAndMessages(null)
         cancelSleepTimer()
         sleepTimerHandler.removeCallbacksAndMessages(null)
+        if (noisyReceiverRegistered) {
+            unregisterReceiver(audioBecomingNoisyReceiver)
+            noisyReceiverRegistered = false
+        }
         mediaSession?.release()
         mediaSession = null
 
