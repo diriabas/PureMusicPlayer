@@ -77,9 +77,9 @@ jobs:
           with open("app/signing/puremusicplayer.jks", "wb") as key:
               key.write(base64.b64decode(config["keystore_base64"]))
           with open("app/signing.properties", "w") as props:
-              props.write("storePassword=" + config["keystore_password"] + "\\n")
-              props.write("keyAlias=" + config["key_alias"] + "\\n")
-              props.write("keyPassword=" + config["key_password"] + "\\n")
+              props.write("storePassword=" + config["keystore_password"] + "\n")
+              props.write("keyAlias=" + config["key_alias"] + "\n")
+              props.write("keyPassword=" + config["key_password"] + "\n")
           PY
           gradle assembleDebug
 
