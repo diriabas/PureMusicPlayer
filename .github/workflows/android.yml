@@ -66,7 +66,10 @@ jobs:
           test -n "$PUREMUSICPLAYER_SIGNING_CONFIG" || (echo "Missing PUREMUSICPLAYER_SIGNING_CONFIG" && exit 1)
           python3 - <<'PY'
           import base64, json, os
-          config = json.loads(base64.b64decode(os.environ["PUREMUSICPLAYER_SIGNING_CONFIG"]))
+          raw = os.environ["PUREMUSICPLAYER_SIGNING_CONFIG"].strip()
+          if raw.startswith("PUREMUSICPLAYER_SIGNING_CONFIG="):
+              raw = raw.split("=", 1)[1].strip()
+          config = json.loads(base64.b64decode(raw))
           required = ["keystore_base64", "keystore_password", "key_alias", "key_password"]
           if any(not config.get(k) for k in required):
               raise SystemExit("Signing configuration is incomplete")
