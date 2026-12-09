@@ -49,7 +49,7 @@ class SoftwareEqualizerAudioProcessor : BaseAudioProcessor() {
     private var bytesPerSample = 2
     private var pcmFloat = false
     private var limiterGain = 1.0
-    private val preampGain = 1.4125375 // +3 dB, with peak limiting below
+    private val preampGain = 1.9952623 // +6 dB total, with peak limiting below
 
     /** Keep bass on the same 0..100 scale as the MainActivity slider. */
     fun updateSettings(enabled: Boolean, levels: IntArray, bass: Int, virtualizer: Int) {
