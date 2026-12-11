@@ -49,7 +49,7 @@ class SoftwareEqualizerAudioProcessor : BaseAudioProcessor() {
     private var bytesPerSample = 2
     private var pcmFloat = false
     private var limiterGain = 1.0
-    private val preampGain = 1.9952623 // +6 dB total, with peak limiting below
+    private val preampGain = 1.4125375 // +3 dB total, with peak limiting below
 
     /** Keep bass on the same 0..100 scale as the MainActivity slider. */
     fun updateSettings(enabled: Boolean, levels: IntArray, bass: Int, virtualizer: Int) {
@@ -106,7 +106,7 @@ class SoftwareEqualizerAudioProcessor : BaseAudioProcessor() {
                     source.getShort().toDouble() / 32768.0
                 }
 
-                // Apply EQ only when enabled. When disabled, PCM passes through unchanged.
+                // Apply EQ only when enabled.
                 if (current.enabled) {
                     for (filter in coefficients.indices) {
                         val c = coefficients[filter]
@@ -119,8 +119,7 @@ class SoftwareEqualizerAudioProcessor : BaseAudioProcessor() {
                     }
                 }
 
-                // A modest global +3 dB preamp raises quiet tracks. The linked
-                // limiter below prevents digital clipping and keeps stereo balance.
+                // Global +3 dB preamp; the linked limiter below prevents digital clipping.
                 frame[channel] = sample * preampGain
             }
 
