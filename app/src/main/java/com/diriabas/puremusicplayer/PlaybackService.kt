@@ -7,11 +7,14 @@ import android.content.IntentFilter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.media.AudioManager
+import android.media.AudioFocusRequest
+import android.media.AudioAttributes as PlatformAudioAttributes
 import android.os.Build
 import android.os.Bundle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
@@ -41,10 +44,54 @@ class PlaybackService : MediaSessionService() {
     private var exoPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var noisyReceiverRegistered = false
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var hasAudioFocus = false
 
-    // Explicitly pause playback whenever Android reports that the audio route
-    // is about to become noisy (wired headset unplugged / Bluetooth route lost).
-    // Playback remains paused and will not resume through the phone speaker.
+    // Any loss of audio focus, including CAN_DUCK, pauses playback.
+    // This prevents music from continuing quietly under a call or another audio source.
+    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                hasAudioFocus = true
+                // Deliberately do not auto-resume: the user resumes playback manually.
+            }
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                hasAudioFocus = false
+                exoPlayer?.pause()
+                abandonAudioFocus()
+            }
+        }
+    }
+
+    private fun requestAudioFocus(): Boolean {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val request = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                PlatformAudioAttributes.Builder()
+                    .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
+                    .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setWillPauseWhenDucked(true)
+            .setOnAudioFocusChangeListener(audioFocusChangeListener)
+            .build()
+            .also { audioFocusRequest = it }
+
+        val result = audioManager.requestAudioFocus(request)
+        hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        return hasAudioFocus
+    }
+
+    private fun abandonAudioFocus() {
+        val request = audioFocusRequest ?: return
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audioManager.abandonAudioFocusRequest(request)
+        hasAudioFocus = false
+    }
+
+    // Pause whenever Android reports that the audio route is about to become noisy.
     private val audioBecomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
@@ -58,8 +105,6 @@ class PlaybackService : MediaSessionService() {
     private var sleepTimerRunnable: Runnable? = null
     private var sleepTimerOriginalVolume = 1f
 
-    // Persist playback independently of the Activity: Android may keep this
-    // service alive after the app screen is dismissed, or kill the process later.
     private val playbackStateHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val playbackStateSaver = object : Runnable {
         override fun run() {
@@ -116,14 +161,21 @@ class PlaybackService : MediaSessionService() {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        // Let Media3 manage audio focus: pause for calls/other interruptions and
-        // resume automatically when focus is granted again if playback was active.
+
+        // Audio focus is managed explicitly below so even a duck request pauses playback.
         val player = ExoPlayer.Builder(this, renderersFactory)
-            .setAudioAttributes(audioAttributes, true)
+            .setAudioAttributes(audioAttributes, false)
             .build()
-        // Pause playback when wired or Bluetooth headphones are disconnected,
-        // instead of unexpectedly routing music to the device speaker.
         player.setHandleAudioBecomingNoisy(true)
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) {
+                    if (!requestAudioFocus()) player.pause()
+                } else {
+                    abandonAudioFocus()
+                }
+            }
+        })
         exoPlayer = player
 
         val noisyFilter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
@@ -140,57 +192,40 @@ class PlaybackService : MediaSessionService() {
         noisyReceiverRegistered = true
 
         val activityIntent = Intent(this, MainActivity::class.java)
-
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
             activityIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val defaultProvider =
-            DefaultMediaNotificationProvider(this)
-
+        val defaultProvider = DefaultMediaNotificationProvider(this)
         setMediaNotificationProvider(
             object : MediaNotification.Provider {
-
                 override fun createNotification(
                     mediaSession: MediaSession,
                     mediaButtonPreferences: ImmutableList<CommandButton>,
                     actionFactory: MediaNotification.ActionFactory,
-                    onNotificationChangedCallback:
-                        MediaNotification.Provider.Callback
+                    onNotificationChangedCallback: MediaNotification.Provider.Callback
                 ): MediaNotification {
-
                     val original = defaultProvider.createNotification(
                         mediaSession,
                         mediaButtonPreferences,
                         actionFactory,
                         onNotificationChangedCallback
                     )
-
                     val notificationBuilder = Notification.Builder.recoverBuilder(
                         this@PlaybackService,
                         original.notification
                     )
-
-                    // Keep the Media3 media style and playback actions.
                     notificationBuilder.setVisibility(Notification.VISIBILITY_PUBLIC)
                     notificationBuilder.setCategory(Notification.CATEGORY_TRANSPORT)
                     notificationBuilder.setOngoing(true)
-
-                    // Explicit nullable type selects the Bitmap overload and removes album artwork.
                     notificationBuilder.setLargeIcon(null as android.graphics.Bitmap?)
-
-                    // Monochrome notification glyph; resource lives in res/drawable-nodpi.
                     notificationBuilder.setSmallIcon(R.drawable.ic_notification_note)
-
-                    val modifiedNotification = notificationBuilder.build()
-
                     return MediaNotification(
                         original.notificationId,
-                        modifiedNotification
+                        notificationBuilder.build()
                     )
                 }
 
@@ -199,11 +234,7 @@ class PlaybackService : MediaSessionService() {
                     action: String,
                     extras: Bundle
                 ): Boolean {
-                    return defaultProvider.handleCustomCommand(
-                        session,
-                        action,
-                        extras
-                    )
+                    return defaultProvider.handleCustomCommand(session, action, extras)
                 }
             }
         )
@@ -216,11 +247,7 @@ class PlaybackService : MediaSessionService() {
         playbackStateHandler.post(playbackStateSaver)
     }
 
-    override fun onStartCommand(
-        intent: Intent?,
-        flags: Int,
-        startId: Int
-    ): Int {
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START_SLEEP_TIMER -> {
                 val minutes = intent.getIntExtra(EXTRA_SLEEP_TIMER_MINUTES, 0)
@@ -228,18 +255,15 @@ class PlaybackService : MediaSessionService() {
             }
             ACTION_CANCEL_SLEEP_TIMER -> cancelSleepTimer()
             ACTION_UPDATE_EQUALIZER -> {
-            val enabled = intent.getBooleanExtra(EXTRA_EQ_ENABLED, true)
-            val levels = intent.getIntArrayExtra(EXTRA_EQ_LEVELS)
-                ?: IntArray(10)
-            val bass = intent.getIntExtra(EXTRA_BASS_STRENGTH, 0)
-            val virtual = intent.getIntExtra(EXTRA_VIRTUALIZER_STRENGTH, 0)
-
-            applyAudioSettings(enabled, levels, bass, virtual)
+                val enabled = intent.getBooleanExtra(EXTRA_EQ_ENABLED, true)
+                val levels = intent.getIntArrayExtra(EXTRA_EQ_LEVELS) ?: IntArray(10)
+                val bass = intent.getIntExtra(EXTRA_BASS_STRENGTH, 0)
+                val virtual = intent.getIntExtra(EXTRA_VIRTUALIZER_STRENGTH, 0)
+                applyAudioSettings(enabled, levels, bass, virtual)
             }
         }
         return super.onStartCommand(intent, flags, startId)
     }
-
 
     private fun startSleepTimer(minutes: Int) {
         cancelSleepTimer()
@@ -274,18 +298,11 @@ class PlaybackService : MediaSessionService() {
         exoPlayer?.volume = sleepTimerOriginalVolume
     }
 
-    private fun applyAudioSettings(
-        enabled: Boolean,
-        levels: IntArray,
-        bass: Int,
-        virtual: Int
-    ) {
+    private fun applyAudioSettings(enabled: Boolean, levels: IntArray, bass: Int, virtual: Int) {
         softwareEqualizer.updateSettings(enabled, levels, bass, virtual)
     }
 
-    override fun onGetSession(
-        controllerInfo: MediaSession.ControllerInfo
-    ): MediaSession? = mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         savePlaybackState()
@@ -297,16 +314,15 @@ class PlaybackService : MediaSessionService() {
         playbackStateHandler.removeCallbacksAndMessages(null)
         cancelSleepTimer()
         sleepTimerHandler.removeCallbacksAndMessages(null)
+        abandonAudioFocus()
         if (noisyReceiverRegistered) {
             unregisterReceiver(audioBecomingNoisyReceiver)
             noisyReceiverRegistered = false
         }
         mediaSession?.release()
         mediaSession = null
-
         exoPlayer?.release()
         exoPlayer = null
-
         super.onDestroy()
     }
 }
