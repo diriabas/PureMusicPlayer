@@ -46,6 +46,7 @@ class PlaybackService : MediaSessionService() {
     private var noisyReceiverRegistered = false
     private var audioFocusRequest: AudioFocusRequest? = null
     private var hasAudioFocus = false
+    private var waitingForAudioFocus = false
 
     // Any loss of audio focus, including CAN_DUCK, pauses playback.
     // This prevents music from continuing quietly under a call or another audio source.
@@ -53,12 +54,16 @@ class PlaybackService : MediaSessionService() {
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasAudioFocus = true
-                // Deliberately do not auto-resume: the user resumes playback manually.
+                if (waitingForAudioFocus) {
+                    waitingForAudioFocus = false
+                    exoPlayer?.play()
+                }
             }
             AudioManager.AUDIOFOCUS_LOSS,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 hasAudioFocus = false
+                waitingForAudioFocus = false
                 exoPlayer?.pause()
                 abandonAudioFocus()
             }
@@ -81,6 +86,7 @@ class PlaybackService : MediaSessionService() {
 
         val result = audioManager.requestAudioFocus(request)
         hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        waitingForAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
         return hasAudioFocus
     }
 
@@ -89,6 +95,7 @@ class PlaybackService : MediaSessionService() {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         audioManager.abandonAudioFocusRequest(request)
         hasAudioFocus = false
+        waitingForAudioFocus = false
     }
 
     // Pause whenever Android reports that the audio route is about to become noisy.
@@ -171,7 +178,7 @@ class PlaybackService : MediaSessionService() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
                     if (!requestAudioFocus()) player.pause()
-                } else {
+                } else if (!waitingForAudioFocus) {
                     abandonAudioFocus()
                 }
             }
