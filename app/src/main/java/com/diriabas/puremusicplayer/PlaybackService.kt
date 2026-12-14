@@ -69,14 +69,20 @@ class PlaybackService : MediaSessionService() {
                     exoPlayer?.play()
                 }
             }
-            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                // A permanent loss does not guarantee a later AUDIOFOCUS_GAIN.
+                // Release the stale request so Play from the media notification
+                // can obtain a fresh focus grant after the other app stops.
+                waitingForAudioFocus = false
+                pauseForAudioFocus()
+                abandonAudioFocus()
+            }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 hasAudioFocus = false
                 waitingForAudioFocus = false
-                // Keep the focus request registered while paused. Android can then
-                // deliver AUDIOFOCUS_GAIN, and the notification Play action can
-                // request focus again without losing its callback.
+                // Keep the request for transient interruptions; Android may
+                // deliver AUDIOFOCUS_GAIN when the interruption ends.
                 pauseForAudioFocus()
             }
         }
