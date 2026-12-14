@@ -64,8 +64,10 @@ class PlaybackService : MediaSessionService() {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 hasAudioFocus = false
                 waitingForAudioFocus = false
+                // Keep the focus request registered while paused. Android can then
+                // deliver AUDIOFOCUS_GAIN, and the notification Play action can
+                // request focus again without losing its callback.
                 exoPlayer?.pause()
-                abandonAudioFocus()
             }
         }
     }
@@ -178,7 +180,8 @@ class PlaybackService : MediaSessionService() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
                     if (!requestAudioFocus()) player.pause()
-                } else if (!waitingForAudioFocus) {
+                } else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    // Release focus only for an intentional user pause.
                     abandonAudioFocus()
                 }
             }
