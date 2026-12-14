@@ -7,8 +7,6 @@ import android.content.IntentFilter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.media.AudioManager
-import android.media.AudioFocusRequest
-import android.media.AudioAttributes as PlatformAudioAttributes
 import android.os.Build
 import android.os.Bundle
 import androidx.media3.common.util.UnstableApi
@@ -44,79 +42,6 @@ class PlaybackService : MediaSessionService() {
     private var exoPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var noisyReceiverRegistered = false
-    private var audioFocusRequest: AudioFocusRequest? = null
-    private var hasAudioFocus = false
-    private var waitingForAudioFocus = false
-    private var pausingForAudioFocus = false
-
-    private fun pauseForAudioFocus() {
-        val player = exoPlayer ?: return
-        pausingForAudioFocus = true
-        player.pause()
-        // Player.Listener is called synchronously for this state change. Keep a
-        // defensive reset in case a player implementation defers the callback.
-        if (pausingForAudioFocus) pausingForAudioFocus = false
-    }
-
-    // Any loss of audio focus, including CAN_DUCK, pauses playback.
-    // This prevents music from continuing quietly under a call or another audio source.
-    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { change ->
-        when (change) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                hasAudioFocus = true
-                if (waitingForAudioFocus) {
-                    waitingForAudioFocus = false
-                    exoPlayer?.play()
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                // A permanent loss does not guarantee a later AUDIOFOCUS_GAIN.
-                // Release the stale request so Play from the media notification
-                // can obtain a fresh focus grant after the other app stops.
-                waitingForAudioFocus = false
-                pauseForAudioFocus()
-                abandonAudioFocus()
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                hasAudioFocus = false
-                waitingForAudioFocus = false
-                // Keep the request for transient interruptions; Android may
-                // deliver AUDIOFOCUS_GAIN when the interruption ends.
-                pauseForAudioFocus()
-            }
-        }
-    }
-
-    private fun requestAudioFocus(): Boolean {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val request = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(
-                PlatformAudioAttributes.Builder()
-                    .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
-                    .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            .setWillPauseWhenDucked(true)
-            .setAcceptsDelayedFocusGain(true)
-            .setOnAudioFocusChangeListener(audioFocusChangeListener)
-            .build()
-            .also { audioFocusRequest = it }
-
-        val result = audioManager.requestAudioFocus(request)
-        hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        waitingForAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
-        return hasAudioFocus
-    }
-
-    private fun abandonAudioFocus() {
-        val request = audioFocusRequest ?: return
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        audioManager.abandonAudioFocusRequest(request)
-        hasAudioFocus = false
-        waitingForAudioFocus = false
-    }
-
     // Pause whenever Android reports that the audio route is about to become noisy.
     private val audioBecomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -188,30 +113,13 @@ class PlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        // Audio focus is managed explicitly below so even a duck request pauses playback.
+        // Let Media3 own the complete audio-focus lifecycle. Mixing a manual
+        // AudioManager request with ExoPlayer focus handling caused Play from
+        // the media notification to be immediately cancelled after interruptions.
         val player = ExoPlayer.Builder(this, renderersFactory)
-            .setAudioAttributes(audioAttributes, false)
+            .setAudioAttributes(audioAttributes, true)
             .build()
         player.setHandleAudioBecomingNoisy(true)
-        player.addListener(object : Player.Listener {
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (playWhenReady) {
-                    if (!requestAudioFocus()) {
-                        // A delayed request must pause rendering without being
-                        // mistaken for a manual pause; keep the pending request
-                        // so AUDIOFOCUS_GAIN can resume the player.
-                        if (waitingForAudioFocus) pauseForAudioFocus()
-                        else player.pause()
-                    }
-                } else if (
-                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST &&
-                    !pausingForAudioFocus
-                ) {
-                    // Release focus only for an intentional user pause.
-                    abandonAudioFocus()
-                }
-            }
-        })
         exoPlayer = player
 
         val noisyFilter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
@@ -350,7 +258,6 @@ class PlaybackService : MediaSessionService() {
         playbackStateHandler.removeCallbacksAndMessages(null)
         cancelSleepTimer()
         sleepTimerHandler.removeCallbacksAndMessages(null)
-        abandonAudioFocus()
         if (noisyReceiverRegistered) {
             unregisterReceiver(audioBecomingNoisyReceiver)
             noisyReceiverRegistered = false
