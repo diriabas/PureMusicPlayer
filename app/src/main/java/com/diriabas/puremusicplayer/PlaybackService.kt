@@ -47,6 +47,16 @@ class PlaybackService : MediaSessionService() {
     private var audioFocusRequest: AudioFocusRequest? = null
     private var hasAudioFocus = false
     private var waitingForAudioFocus = false
+    private var pausingForAudioFocus = false
+
+    private fun pauseForAudioFocus() {
+        val player = exoPlayer ?: return
+        pausingForAudioFocus = true
+        player.pause()
+        // Player.Listener is called synchronously for this state change. Keep a
+        // defensive reset in case a player implementation defers the callback.
+        if (pausingForAudioFocus) pausingForAudioFocus = false
+    }
 
     // Any loss of audio focus, including CAN_DUCK, pauses playback.
     // This prevents music from continuing quietly under a call or another audio source.
@@ -67,7 +77,7 @@ class PlaybackService : MediaSessionService() {
                 // Keep the focus request registered while paused. Android can then
                 // deliver AUDIOFOCUS_GAIN, and the notification Play action can
                 // request focus again without losing its callback.
-                exoPlayer?.pause()
+                pauseForAudioFocus()
             }
         }
     }
@@ -82,6 +92,7 @@ class PlaybackService : MediaSessionService() {
                     .build()
             )
             .setWillPauseWhenDucked(true)
+            .setAcceptsDelayedFocusGain(true)
             .setOnAudioFocusChangeListener(audioFocusChangeListener)
             .build()
             .also { audioFocusRequest = it }
@@ -179,8 +190,17 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (playWhenReady) {
-                    if (!requestAudioFocus()) player.pause()
-                } else if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    if (!requestAudioFocus()) {
+                        // A delayed request must pause rendering without being
+                        // mistaken for a manual pause; keep the pending request
+                        // so AUDIOFOCUS_GAIN can resume the player.
+                        if (waitingForAudioFocus) pauseForAudioFocus()
+                        else player.pause()
+                    }
+                } else if (
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST &&
+                    !pausingForAudioFocus
+                ) {
                     // Release focus only for an intentional user pause.
                     abandonAudioFocus()
                 }
