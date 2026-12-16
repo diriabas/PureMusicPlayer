@@ -1,6 +1,4 @@
 name: PureMusicPlayer APK
-# Signing is configured with four separate repository secrets.
-# Trigger a verification build after stable signing secrets are configured.
 
 on:
   push:
@@ -8,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   actions: write
 
 jobs:
@@ -18,36 +16,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Keep only the newest artifact of each type
-        if: github.event_name != 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const artifacts = await github.paginate(
-              github.rest.actions.listArtifactsForRepo,
-              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
-            );
-            const newestByName = new Map();
-            for (const artifact of artifacts.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))) {
-              if (!newestByName.has(artifact.name)) newestByName.set(artifact.name, artifact.id);
-            }
-            const keep = new Set(newestByName.values());
-            core.info(`Found ${artifacts.length} artifacts; preserving ${keep.size} newest artifact(s), one per name.`);
-            for (const artifact of artifacts) {
-              if (keep.has(artifact.id)) continue;
-              try {
-                await github.rest.actions.deleteArtifact({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  artifact_id: artifact.id
-                });
-                core.info(`Deleted old ${artifact.name} (${artifact.id})`);
-              } catch (error) {
-                if (error.status === 404) continue;
-                throw error;
-              }
-            }
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -87,9 +55,30 @@ jobs:
             -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           gradle assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Publish signed APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
         with:
-          retention-days: 7
-          name: PureMusicPlayer-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: puremusicplayer-build-${{ github.run_number }}
+          name: PureMusicPlayer 0.1.5 (build ${{ github.run_number }})
+          draft: false
+          prerelease: false
+          files: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Remove temporary APK artifacts after Release is published
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
+            );
+            const oldArtifacts = artifacts.filter(a => a.name === 'PureMusicPlayer-debug');
+            core.info(`Found ${oldArtifacts.length} temporary APK artifact(s); the signed APK is now stored in GitHub Releases.`);
+            for (const artifact of oldArtifacts) {
+              await github.rest.actions.deleteArtifact({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                artifact_id: artifact.id
+              });
+              core.info(`Deleted temporary artifact ${artifact.id} (${artifact.size_in_bytes} bytes)`);
+            }
