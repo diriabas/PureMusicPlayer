@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -2385,6 +2386,36 @@ class MainActivity : ComponentActivity() {
                                             fontSize = 13.sp,
                                             modifier = Modifier.padding(top = 3.dp, bottom = 18.dp)
                                         )
+
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .then(glassPanelModifier(Panel, 14.dp, isGlassTheme))
+                                                .padding(16.dp)
+                                        ) {
+                                            Text("Автовозобновление после другого аудио", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                "Плеер будет останавливаться при воспроизведении в другом музыкальном приложении и продолжать после его остановки. Для этого нужен доступ к активным медиасеансам Android.",
+                                                color = MutedText,
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(top = 5.dp, bottom = 10.dp)
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    try {
+                                                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                                    } catch (_: Exception) {
+                                                        Toast.makeText(this@MainActivity, "Не удалось открыть настройки доступа", Toast.LENGTH_LONG).show()
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .then(glassPanelModifier(PanelRaised, 10.dp, isGlassTheme))
+                                            ) {
+                                                Text("ОТКРЫТЬ НАСТРОЙКИ ДОСТУПА", color = Accent)
+                                            }
+                                        }
+                                        Spacer(Modifier.height(10.dp))
 
                                         Row(
                                             modifier = Modifier
