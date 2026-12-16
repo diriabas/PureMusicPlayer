@@ -44,6 +44,7 @@ class PlaybackService : MediaSessionService() {
     private var exoPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
     private var noisyReceiverRegistered = false
+    private var externalPauseInProgress = false
     // Pause whenever Android reports that the audio route is about to become noisy.
     private val audioBecomingNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -127,7 +128,7 @@ class PlaybackService : MediaSessionService() {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 // Only an explicit user action changes this flag. Audio-focus
                 // interruptions must not erase the user's intention to resume.
-                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && !externalPauseInProgress) {
                     getSharedPreferences("pure_music_player", MODE_PRIVATE).edit()
                         .putBoolean("user_wants_playing", playWhenReady)
                         .apply()
@@ -243,7 +244,9 @@ class PlaybackService : MediaSessionService() {
             // Media3 may already have paused for permanent audio-focus loss.
             preferences.edit().putBoolean("resume_after_external_media", true).apply()
         }
+        externalPauseInProgress = true
         player.pause()
+        externalPauseInProgress = false
     }
 
     private fun handleExternalMediaStopped() {
