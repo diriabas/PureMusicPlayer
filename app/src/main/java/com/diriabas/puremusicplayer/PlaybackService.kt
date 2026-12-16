@@ -36,6 +36,8 @@ class PlaybackService : MediaSessionService() {
         const val EXTRA_VIRTUALIZER_STRENGTH = "virtualizer_strength"
         const val ACTION_START_SLEEP_TIMER = "com.diriabas.puremusicplayer.START_SLEEP_TIMER"
         const val ACTION_CANCEL_SLEEP_TIMER = "com.diriabas.puremusicplayer.CANCEL_SLEEP_TIMER"
+        const val ACTION_EXTERNAL_MEDIA_STARTED = "com.diriabas.puremusicplayer.EXTERNAL_MEDIA_STARTED"
+        const val ACTION_EXTERNAL_MEDIA_STOPPED = "com.diriabas.puremusicplayer.EXTERNAL_MEDIA_STOPPED"
         const val EXTRA_SLEEP_TIMER_MINUTES = "sleep_timer_minutes"
     }
 
@@ -121,6 +123,22 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.setHandleAudioBecomingNoisy(true)
         exoPlayer = player
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Only an explicit user action changes this flag. Audio-focus
+                // interruptions must not erase the user's intention to resume.
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    getSharedPreferences("pure_music_player", MODE_PRIVATE).edit()
+                        .putBoolean("user_wants_playing", playWhenReady)
+                        .apply()
+                    if (!playWhenReady) {
+                        getSharedPreferences("pure_music_player", MODE_PRIVATE).edit()
+                            .putBoolean("resume_after_external_media", false)
+                            .apply()
+                    }
+                }
+            }
+        })
 
         val noisyFilter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -198,6 +216,12 @@ class PlaybackService : MediaSessionService() {
                 startSleepTimer(minutes)
             }
             ACTION_CANCEL_SLEEP_TIMER -> cancelSleepTimer()
+            ACTION_EXTERNAL_MEDIA_STARTED -> {
+                handleExternalMediaStarted()
+            }
+            ACTION_EXTERNAL_MEDIA_STOPPED -> {
+                handleExternalMediaStopped()
+            }
             ACTION_UPDATE_EQUALIZER -> {
                 val enabled = intent.getBooleanExtra(EXTRA_EQ_ENABLED, true)
                 val levels = intent.getIntArrayExtra(EXTRA_EQ_LEVELS) ?: IntArray(10)
@@ -207,6 +231,29 @@ class PlaybackService : MediaSessionService() {
             }
         }
         return super.onStartCommand(intent, flags, startId)
+    }
+
+    private fun handleExternalMediaStarted() {
+        val preferences = getSharedPreferences("pure_music_player", MODE_PRIVATE)
+        val player = exoPlayer ?: return
+        if (!preferences.getBoolean("user_wants_playing", false)) return
+        if (player.isPlaying || player.playWhenReady) {
+            preferences.edit().putBoolean("resume_after_external_media", true).apply()
+        } else if (preferences.getBoolean("user_wants_playing", false)) {
+            // Media3 may already have paused for permanent audio-focus loss.
+            preferences.edit().putBoolean("resume_after_external_media", true).apply()
+        }
+        player.pause()
+    }
+
+    private fun handleExternalMediaStopped() {
+        val preferences = getSharedPreferences("pure_music_player", MODE_PRIVATE)
+        val shouldResume = preferences.getBoolean("resume_after_external_media", false) &&
+            preferences.getBoolean("user_wants_playing", false)
+        if (shouldResume) {
+            preferences.edit().putBoolean("resume_after_external_media", false).apply()
+            exoPlayer?.play()
+        }
     }
 
     private fun startSleepTimer(minutes: Int) {
