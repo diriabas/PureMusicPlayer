@@ -88,6 +88,16 @@ class SoftwareEqualizerAudioProcessor : BaseAudioProcessor() {
         val current = settings.get()
         if (current != appliedSettings) rebuildFilters(current)
 
+        // True clean path: when EQ is disabled, copy decoded PCM unchanged.
+        // No preamp, limiter, virtualizer, or other DSP is applied.
+        if (!current.enabled) {
+            val output = replaceOutputBuffer(inputBytes).order(ByteOrder.nativeOrder())
+            output.put(inputBuffer)
+            inputBuffer.position(inputBuffer.limit())
+            output.flip()
+            return
+        }
+
         val output = replaceOutputBuffer(inputBytes).order(ByteOrder.nativeOrder())
         val source = inputBuffer.order(ByteOrder.nativeOrder())
         val frameBytes = channels * bytesPerSample
